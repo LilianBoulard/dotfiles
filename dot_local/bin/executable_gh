@@ -1,0 +1,193 @@
+#!/bin/sh
+# Runs gh as the account <login> of the SSH host alias `github.com-<login>` that the global insteadOf rules of git give the owner of the target repository, not as the active account.
+
+self=$(realpath "$0")
+real_gh=
+IFS=:
+for dir in $PATH; do
+    if [ -x "$dir/gh" ] && [ "$(realpath "$dir/gh")" != "$self" ]; then
+        real_gh=$dir/gh
+        break
+    fi
+done
+unset IFS
+if [ -z "$real_gh" ]; then
+    echo "gh wrapper: no gh on PATH other than $self" >&2
+    exit 127
+fi
+
+# `gh auth` manages the stored accounts, and refuses to while GH_TOKEN is set; a token that the caller set wins.
+if [ "${1-}" = auth ] || [ -n "${GH_TOKEN-}${GITHUB_TOKEN-}" ]; then
+    exec "$real_gh" "$@"
+fi
+
+refuse() {
+    echo "gh wrapper: $1" >&2
+    exit 1
+}
+lowercase() {
+    printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]'
+}
+# Prints the lowercased owner of OWNER, OWNER/..., HOST/OWNER/..., or a github.com URL; prints nothing for another form.
+owner_of() {
+    lowercase "$1" | sed -nE '1{
+        s#^((https?|git)://([^@/?#]+@)?(www\.)?github\.com(:[0-9]+)?/|ssh://([^@/?#]+@)?(www\.)?github\.com(-[a-z0-9_-]+)?(:[0-9]+)?/|([^@/:?#]+@)?(www\.)?github\.com(-[a-z0-9_-]+)?:|(www\.)?github\.com/)##
+        s#^([a-z0-9][a-z0-9_-]*)([/?].*)?$#\1#p
+    }'
+}
+# Prints the login whose alias the global insteadOf rules give https://github.com/<owner>/: the config of a repository can come from a third party.
+login_of() {
+    git config --global --get-regexp '^url\..*\.insteadof$' | while read -r key value; do
+        case $key in url.git@github.com-*:*) ;; *) continue ;; esac
+        if [ "$(lowercase "$value")" = "https://github.com/$1/" ]; then
+            key=${key#url.git@github.com-}
+            printf '%s\n' "${key%%:*}"
+            break
+        fi
+    done
+}
+
+# gh acts on an explicit target in forms that the wrapper does not read (for example, a percent-encoded owner), so a target it cannot read refuses.
+targets=
+add_target() {
+    target_owner=$(owner_of "$1")
+    [ -n "$target_owner" ] || refuse "cannot read a GitHub owner from the target \`$1\`: write it as OWNER/REPO, OWNER, or https://github.com/OWNER/REPO."
+    targets="$targets$target_owner
+"
+}
+# gh accepts a -R value only in the form [HOST/]OWNER/REPO.
+add_repo_target() {
+    case $1 in */*) add_target "$1" ;; esac
+}
+# `@me` is the account that runs the command.
+add_owner_target() {
+    [ "$1" = @me ] || add_target "$1"
+}
+# The endpoint is the only positional argument of `gh api`.
+add_api_target() {
+    shift
+    while [ $# -gt 0 ]; do
+        case $1 in
+            -H | --header | -q | --jq | -t | --template | -X | --method | -p | --preview | -f | --raw-field | -F | --field | --input | --hostname | --cache | -i[HqtXpfF])
+                [ $# -gt 1 ] && shift
+                ;;
+            -*) ;;
+            *)
+                endpoint=$(lowercase "$1")
+                case $endpoint in
+                    https://api.github.com/*) endpoint=${endpoint#https://api.github.com} ;;
+                    *://*github*) refuse "cannot read a GitHub owner from the endpoint \`$1\`: write it as a path, such as repos/OWNER/REPO." ;;
+                esac
+                while [ "${endpoint#/}" != "$endpoint" ]; do endpoint=${endpoint#/}; done
+                case $endpoint in
+                    repos/\{owner\}* | repos/:owner* | orgs/\{owner\}* | orgs/:owner*) ;;
+                    repos/* | orgs/*) add_target "${endpoint#*/}" ;;
+                esac
+                return
+                ;;
+        esac
+        shift
+    done
+}
+
+[ -n "${GH_REPO-}" ] && add_repo_target "$GH_REPO"
+case ${1-} in
+    api) add_api_target "$@" ;;
+    pr | issue | repo)
+        # Only the first argument after the subcommand: a later one can be the value of a flag such as --body.
+        case ${3-} in
+            '' | -*) ;;
+            *://*) add_target "$3" ;;
+            */*) [ "$1" = repo ] && add_target "$3" ;;
+            *) [ "$1 $2" = "repo list" ] && add_target "$3" ;;
+        esac
+        ;;
+esac
+previous=
+for arg; do
+    [ "$arg" = -- ] && break
+    case $previous in
+        -R | --repo) add_repo_target "$arg" ;;
+        --org | --owner) add_owner_target "$arg" ;;
+        # A glued value counts only after an argument that cannot be a flag waiting for its value, such as --body.
+        '' | [!-]* | -*=*)
+            case $arg in
+                --repo=*) add_repo_target "${arg#--repo=}" ;;
+                --org=* | --owner=*) add_owner_target "${arg#*=}" ;;
+                -R?*)
+                    value=${arg#-R}
+                    add_repo_target "${value#=}"
+                    ;;
+            esac
+            ;;
+    esac
+    previous=$arg
+done
+
+if [ -n "$targets" ]; then
+    owners=$targets
+    mixed_hint="the targets of this command belong to several accounts"
+    mixed_fix="run it once for each account"
+else
+    # gh picks its repository among the remotes through config that a third party can write, so all of them must belong to one account, and a remote that gh can read as a github.com repository but the wrapper cannot read refuses.
+    remotes=$(git remote -v 2>/dev/null)
+    # gh reads the URL as the last word before the last kind of a line, and splits words on every whitespace character, so each line must split the same way for gh and for `read`.
+    if printf '%s\n' "$remotes" | LC_ALL=C grep -q '[^[:print:]	]'; then
+        refuse "a remote of this repository contains a control character: pass -R OWNER/REPO, or set GH_REPO=OWNER/REPO for a command without -R."
+    fi
+    owners=$(
+        printf '%s\n' "$remotes" | while read -r name url kind; do
+            [ -z "$url" ] && continue
+            case $kind in
+                '(fetch)' | '(push)') ;;
+                # The partial-clone filter of the remote follows the kind; git's filter specs hold no space or parenthesis.
+                '(fetch) ['*']')
+                    filter=${kind#'(fetch) ['}
+                    case ${filter%']'} in '' | *[' ()']*) kind= ;; esac
+                    ;;
+                *) kind= ;;
+            esac
+            if [ -z "$kind" ]; then
+                printf '!the remote line `%s %s`\n' "$name" "$url"
+                continue
+            fi
+            case $(lowercase "$url") in *github*) ;; *) continue ;; esac
+            remote_owner=$(owner_of "$url")
+            if [ -n "$remote_owner" ]; then
+                printf '%s\n' "$remote_owner"
+            else
+                printf '!the URL `%s` of the remote %s\n' "$url" "$name"
+            fi
+        done
+        git config --get-regexp '^remote\..*\.gh-resolved$' 2>/dev/null | while read -r key value; do
+            case $key in
+                remote.*.gh-resolved) ;;
+                *)
+                    printf '!a gh-resolved value over several lines\n'
+                    continue
+                    ;;
+            esac
+            [ "$value" = base ] && continue
+            if printf '%s\n' "$value" | grep -Eqx '[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9._-]+'; then
+                owner_of "$value"
+            else
+                printf '!the gh-resolved value `%s`\n' "$value"
+            fi
+        done
+    )
+    unreadable=$(printf '%s\n' "$owners" | sed -n 's/^!//p' | head -n 1)
+    [ -n "$unreadable" ] && refuse "cannot read a GitHub owner from $unreadable of this repository: pass -R OWNER/REPO, or set GH_REPO=OWNER/REPO for a command without -R."
+    mixed_hint="the remotes of this repository belong to several accounts"
+    mixed_fix="pass -R OWNER/REPO, or set GH_REPO=OWNER/REPO for a command without -R"
+fi
+login=$(printf '%s\n' "$owners" | while read -r owner; do [ -n "$owner" ] && login_of "$owner"; done | sort -u)
+case $login in
+    *"
+"*) refuse "$mixed_hint ($(printf '%s' "$login" | tr '\n' ' ')): $mixed_fix." ;;
+esac
+
+if [ -n "$login" ]; then
+    GH_TOKEN=$("$real_gh" auth token --user "$login") || refuse "no token for the account $login of the target repository: ask the user to run \`gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key\` as $login."
+    export GH_TOKEN
+fi
+exec "$real_gh" "$@"
