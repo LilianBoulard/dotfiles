@@ -17,7 +17,6 @@
     "padding": 0
   },
   "enabledPlugins": {
-    "lia@lia-dev-tooling": true,
     "mattpocock-skills@mattpocock": true
   },
   "extraKnownMarketplaces": {
@@ -31,12 +30,6 @@
       "source": {
         "source": "github",
         "repo": "mattpocock/skills"
-      }
-    },
-    "lia-dev-tooling": {
-      "source": {
-        "source": "github",
-        "repo": "acoladgroup/lia-dev-tooling"
       }
     }
   },
