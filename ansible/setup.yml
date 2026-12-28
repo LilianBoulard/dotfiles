@@ -2,6 +2,9 @@
 - name: Setup workstation
   hosts: localhost
   connection: local
+  vars:
+    # sudo can wait 10 seconds for a fingerprint before it asks for the password, and Ansible gives up after 10 by default.
+    ansible_local_become_success_timeout: 30
 
   tasks:
     - name: Install common packages
