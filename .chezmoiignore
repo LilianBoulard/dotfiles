@@ -3,3 +3,7 @@ README.md
 setup.sh
 .config/opencode/litellm-key*
 .config/opencode/service.json
+live/
+{{ if not (has (env "XDG_SESSION_TYPE") (list "x11" "wayland")) }}
+.t3/
+{{ end }}
