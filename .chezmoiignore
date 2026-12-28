@@ -1,3 +1,5 @@
 ansible/
 README.md
 setup.sh
+.config/opencode/litellm-key*
+.config/opencode/service.json
