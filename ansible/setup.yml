@@ -2,6 +2,11 @@
 - name: Setup workstation
   hosts: localhost
   connection: local
+  vars:
+    # sudo can wait 10 seconds for a fingerprint before it asks for the password, and Ansible gives up after 10 by default.
+    ansible_local_become_success_timeout: 30
+    # Use the Python that Ansible finds, without the warning that a later install could change it.
+    ansible_python_interpreter: auto_silent
 
   tasks:
     - name: Install common packages
@@ -18,37 +23,37 @@
     - name: Set zsh as default shell
       become: true
       ansible.builtin.user:
-        name: "{{ ansible_env.USER }}"
+        name: "{{ ansible_facts.env.USER }}"
         shell: /usr/bin/zsh
 
     - name: Check if Oh My Zsh is installed
       ansible.builtin.stat:
-        path: "{{ ansible_env.HOME }}/.oh-my-zsh"
+        path: "{{ ansible_facts.env.HOME }}/.oh-my-zsh"
       register: omz
 
     - name: Install Oh My Zsh
       ansible.builtin.git:
         repo: https://github.com/ohmyzsh/ohmyzsh.git
-        dest: "{{ ansible_env.HOME }}/.oh-my-zsh"
+        dest: "{{ ansible_facts.env.HOME }}/.oh-my-zsh"
         depth: 1
       when: not omz.stat.exists
 
     - name: Check if TPM is installed
       ansible.builtin.stat:
-        path: "{{ ansible_env.HOME }}/.tmux/plugins/tpm"
+        path: "{{ ansible_facts.env.HOME }}/.tmux/plugins/tpm"
       register: tpm
 
     - name: Install TPM (Tmux Plugin Manager)
       ansible.builtin.git:
         repo: https://github.com/tmux-plugins/tpm.git
-        dest: "{{ ansible_env.HOME }}/.tmux/plugins/tpm"
+        dest: "{{ ansible_facts.env.HOME }}/.tmux/plugins/tpm"
         depth: 1
       when: not tpm.stat.exists
 
     # Bun
     - name: Check if Bun is installed
       ansible.builtin.stat:
-        path: "{{ ansible_env.HOME }}/.bun/bin/bun"
+        path: "{{ ansible_facts.env.HOME }}/.bun/bin/bun"
       register: bun
 
     - name: Install Bun
@@ -59,7 +64,7 @@
     # uv
     - name: Check if uv is installed
       ansible.builtin.stat:
-        path: "{{ ansible_env.HOME }}/.local/bin/uv"
+        path: "{{ ansible_facts.env.HOME }}/.local/bin/uv"
       register: uv
 
     - name: Install uv
@@ -70,7 +75,7 @@
     # Claude Code
     - name: Check if Claude Code is installed
       ansible.builtin.stat:
-        path: "{{ ansible_env.HOME }}/.local/bin/claude"
+        path: "{{ ansible_facts.env.HOME }}/.local/bin/claude"
       register: claude_code
 
     - name: Install Claude Code
@@ -92,14 +97,14 @@
           - keepassxc
           - alacritty
         state: present
-      when: ansible_env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
+      when: ansible_facts.env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
 
     - name: Set Alacritty as default terminal emulator
       become: true
       community.general.alternatives:
         name: x-terminal-emulator
         path: /usr/bin/alacritty
-      when: ansible_env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
+      when: ansible_facts.env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
 
     - name: Add Brave browser GPG key
       become: true
@@ -107,7 +112,7 @@
         url: https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
         dest: /usr/share/keyrings/brave-browser-archive-keyring.gpg
         mode: "0644"
-      when: ansible_env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
+      when: ansible_facts.env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
 
     - name: Add Brave browser APT repository
       become: true
@@ -115,7 +120,7 @@
         repo: "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main"
         filename: brave-browser
         state: present
-      when: ansible_env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
+      when: ansible_facts.env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
 
     - name: Install Brave browser
       become: true
@@ -123,4 +128,4 @@
         name: brave-browser
         state: present
         update_cache: true
-      when: ansible_env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
+      when: ansible_facts.env.XDG_SESSION_TYPE | default('') in ['x11', 'wayland']
