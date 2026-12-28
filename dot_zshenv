@@ -3,7 +3,7 @@
 # that tools need regardless of interactivity belongs here; interactive-only
 # config (prompt, completions, aliases) stays in ~/.zshrc / ~/.zshrc.local.
 
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.opencode/bin:$PATH"
 
 # kubectl: without this, non-interactive shells fall back to the root-only
 # /etc/rancher/k3s/k3s.yaml and fail with a permission error.

@@ -78,6 +78,12 @@
         cmd: curl -fsSL https://claude.ai/install.sh | bash
       when: not claude_code.stat.exists
 
+    # opencode
+    - name: Install opencode
+      ansible.builtin.shell:
+        cmd: set -o pipefail; curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path
+        executable: /bin/bash
+
     # Desktop-only packages
     - name: Install KeepassXC and Alacritty
       become: true
