@@ -1,0 +1,32 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "blrdsrv/muse-glimmer-1.5-30b",
+  // Only the local provider is available.
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "blrdsrv", "effect": "allow" }
+  ],
+  "providers": {
+    "blrdsrv": {
+      "name": "blrdsrv",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://proxy.llm.boulard.fr/v1",
+        "apiKey": "{file:~/.config/opencode/litellm-key}"
+      },
+      "models": {
+        "muse-glimmer-1.5-30b": {
+          "name": "Muse Glimmer 1.5 30B",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"],
+            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh"] }
+          },
+          "compatibility": { "reasoningField": "reasoning_content" },
+          "limit": { "context": 131072, "output": 32768 }
+        }
+      }
+    }
+  }
+}

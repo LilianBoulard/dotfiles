@@ -1,0 +1,19 @@
+{{ if not (stat (joinPath .chezmoi.homeDir ".config/opencode/litellm-key")) -}}
+#!/bin/bash
+set -euo pipefail
+
+key_file=~/.config/opencode/litellm-key
+
+if ! { : < /dev/tty; } 2>/dev/null; then
+    echo "No terminal to ask for the LiteLLM API key: run 'chezmoi apply' in one." >&2
+    exit 0
+fi
+
+read -rsp "LiteLLM API key for opencode (leave empty to be asked next time): " key < /dev/tty || key=
+echo >&2
+[[ -n "$key" ]] || exit 0
+
+umask 077
+printf '%s\n' "$key" > "$key_file.tmp"
+mv "$key_file.tmp" "$key_file"
+{{ end -}}
