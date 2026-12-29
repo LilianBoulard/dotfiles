@@ -4,7 +4,29 @@
   // Only the local provider is available.
   "policies": [
     { "action": "provider.use", "resource": "*", "effect": "deny" },
-    { "action": "provider.use", "resource": "blrdsrv", "effect": "allow" }
+    { "action": "provider.use", "resource": "blrdsrv", "effect": "allow" },
+    // "deny" on experimental.tool.auto means that only the user can approve, never the reviewer below.
+    { "action": "experimental.tool.auto", "resource": "shell:*sudo *", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "shell:rm -*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "shell:* rm -*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "shell:*rm -rf*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "shell:*git*push*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "shell:*kubectl*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "shell:kubectl* get *", "effect": "allow" },
+    { "action": "experimental.tool.auto", "resource": "shell:kubectl* describe *", "effect": "allow" },
+    { "action": "experimental.tool.auto", "resource": "shell:kubectl* logs *", "effect": "allow" },
+    // OpenCode runs the plugins that its config files and directories declare or hold.
+    { "action": "experimental.tool.auto", "resource": "shell:*opencode.json*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "shell:*opencode/*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "edit:*opencode.json*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "edit:*opencode/*", "effect": "deny" }
+  ],
+  // Answers the permission prompts with the model of the session. Audit a new version before you change the pin.
+  "plugins": [
+    {
+      "package": "opencode-session-review@0.7.1",
+      "options": { "providerID": "blrdsrv", "reviewEffort": "low" }
+    }
   ],
   "providers": {
     "blrdsrv": {
